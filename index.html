@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ElecCheck — ตรวจสอบอุปกรณ์ไฟฟ้า</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #21262d;
+    --border2: #30363d;
+    --text: #e2e8f0;
+    --text2: #c9d1d9;
+    --muted: #8b949e;
+    --dim: #6e7681;
+    --blue: #0095ff;
+    --blue2: #0060cc;
+    --green: #23c55e;
+    --red: #f85149;
+    --yellow: #e3b341;
+  }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'IBM Plex Sans Thai', sans-serif; font-size: 14px; }
+  ::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: var(--surface); } ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+  /* LAYOUT */
+  .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 20px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 100; }
+  .logo { width: 36px; height: 36px; background: linear-gradient(135deg, var(--blue), var(--blue2)); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .app-title { font-size: 16px; font-weight: 700; color: #f0f6ff; letter-spacing: -0.3px; }
+  .app-sub { font-size: 11px; color: var(--muted); }
+  .save-badge { margin-left: auto; background: rgba(35,197,94,0.15); color: var(--green); border: 1px solid rgba(35,197,94,0.3); border-radius: 20px; padding: 4px 12px; font-size: 12px; font-weight: 500; display: none; }
+  .save-badge.show { display: block; animation: pulse 1s ease infinite; }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:.5} }
+
+  .topbar { background: var(--surface); border-bottom: 1px solid var(--border); padding: 10px 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .topbar label { font-size: 12px; color: var(--muted); }
+  .topbar input { background: #21262d; border: 1px solid var(--border2); border-radius: 6px; color: var(--text); padding: 5px 10px; font-size: 12px; font-family: inherit; }
+  .stat-pill { text-align: center; margin-left: auto; display: flex; gap: 20px; }
+  .stat-pill div { text-align: center; }
+  .stat-val { font-size: 18px; font-weight: 700; line-height: 1; }
+  .stat-label { font-size: 10px; color: var(--dim); margin-top: 2px; }
+
+  .tabs { background: var(--surface); border-bottom: 1px solid var(--border); display: flex; padding: 0 20px; }
+  .tab { padding: 12px 18px; font-size: 13px; font-weight: 500; color: var(--muted); background: transparent; border: none; border-bottom: 2px solid transparent; cursor: pointer; font-family: inherit; transition: color .2s; }
+  .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+  .content { max-width: 900px; margin: 0 auto; padding: 20px 16px; }
+
+  /* INSPECT */
+  .inspect-grid { display: grid; grid-template-columns: 220px 1fr; gap: 16px; }
+  @media(max-width:640px){ .inspect-grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .card-head { padding: 11px 14px; border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+  .eq-list { overflow-y: auto; max-height: 500px; }
+  .eq-item { padding: 10px 14px; cursor: pointer; border-left: 3px solid transparent; border-bottom: 1px solid var(--border); transition: background .15s; }
+  .eq-item:hover { background: rgba(0,149,255,.06); }
+  .eq-item.active { border-left-color: var(--blue); background: rgba(0,149,255,.08); }
+  .eq-name { font-size: 12px; font-weight: 500; color: var(--text2); margin-bottom: 3px; }
+  .eq-item.active .eq-name { color: var(--text); }
+  .eq-meta { display: flex; align-items: center; justify-content: space-between; }
+  .eq-cat { font-size: 10px; color: var(--dim); }
+  .status-tag { font-size: 9px; font-weight: 600; padding: 1px 7px; border-radius: 10px; }
+  .tag-normal { background: rgba(35,197,94,.15); color: var(--green); }
+  .tag-abnormal { background: rgba(248,81,73,.15); color: var(--red); }
+
+  .check-panel-head { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .check-panel-title { font-size: 15px; font-weight: 600; color: #f0f6ff; }
+  .check-panel-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .check-counts { display: flex; gap: 8px; font-size: 12px; }
+
+  .progress-bar { height: 3px; background: var(--border); }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--blue), var(--blue2)); transition: width .3s; }
+
+  .check-list { overflow-y: auto; max-height: 340px; }
+  .check-row { padding: 10px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; transition: background .15s; }
+  .check-row:hover { background: rgba(255,255,255,.02); }
+  .check-num { font-size: 11px; color: var(--dim); min-width: 22px; }
+  .check-text { flex: 1; font-size: 13px; color: var(--text2); }
+  .check-btns { display: flex; gap: 6px; }
+  .btn-check { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border2); background: transparent; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; transition: all .15s; color: var(--muted); }
+  .btn-check.pass { background: rgba(35,197,94,.2); border-color: var(--green); color: var(--green); }
+  .btn-check.fail { background: rgba(248,81,73,.2); border-color: var(--red); color: var(--red); }
+
+  .check-footer { padding: 14px 18px; border-top: 1px solid var(--border); background: var(--bg); }
+  .status-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .status-label { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .btn-status { padding: 6px 18px; border-radius: 20px; border: 1px solid var(--border2); background: transparent; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; color: var(--muted); transition: all .15s; }
+  .btn-status.normal { background: rgba(35,197,94,.2); border-color: var(--green); color: var(--green); }
+  .btn-status.abnormal { background: rgba(248,81,73,.2); border-color: var(--red); color: var(--red); }
+  textarea { width: 100%; background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; color: var(--text); padding: 8px 12px; font-size: 12px; font-family: inherit; resize: vertical; }
+  textarea::placeholder { color: var(--dim); }
+
+  /* SUMMARY CARDS */
+  .summary-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-bottom: 20px; }
+  @media(max-width:480px){ .summary-grid { grid-template-columns: 1fr 1fr; } }
+  .sum-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .sum-icon { font-size: 20px; margin-bottom: 6px; }
+  .sum-val { font-size: 24px; font-weight: 700; line-height: 1; }
+  .sum-total { font-size: 14px; color: var(--dim); font-weight: 400; }
+  .sum-label { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+  /* TABLE */
+  .data-table { width: 100%; border-collapse: collapse; }
+  .data-table th { padding: 10px 14px; font-size: 11px; font-weight: 600; color: var(--muted); text-align: left; border-bottom: 1px solid var(--border); }
+  .data-table td { padding: 10px 14px; font-size: 12px; border-bottom: 1px solid var(--border); color: var(--text2); }
+  .data-table tr:last-child td { border-bottom: none; }
+  .data-table tr:nth-child(even) td { background: rgba(255,255,255,.01); }
+
+  /* MONTHLY */
+  .month-row { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; margin-bottom: 8px; }
+  .month-row-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .month-date { font-size: 13px; font-weight: 600; color: #f0f6ff; min-width: 105px; }
+  .month-issue { font-size: 12px; color: var(--red); opacity: .85; margin-top: 4px; margin-left: 105px; }
+
+  .empty { text-align: center; padding: 60px; color: var(--dim); font-size: 14px; }
+  .section-title { font-size: 16px; font-weight: 600; color: #f0f6ff; margin-bottom: 16px; }
+
+  .page { display: none; }
+  .page.active { display: block; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="logo">⚡</div>
+  <div>
+    <div class="app-title">ElecCheck Pro</div>
+    <div class="app-sub">ระบบตรวจสอบอุปกรณ์ไฟฟ้ารายวัน</div>
+  </div>
+  <div class="save-badge" id="saveBadge">✓ บันทึกแล้ว</div>
+</div>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <label>วันที่</label>
+  <input type="date" id="dateInput">
+  <label>ผู้ตรวจ</label>
+  <input type="text" id="inspectorInput" placeholder="ชื่อผู้ตรวจสอบ" style="width:150px">
+  <div class="stat-pill">
+    <div><div class="stat-val" id="statInspected" style="color:var(--blue)">0/10</div><div class="stat-label">ตรวจแล้ว</div></div>
+    <div><div class="stat-val" id="statIssues" style="color:var(--green)">0</div><div class="stat-label">พบปัญหา</div></div>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('inspect',this)">🔍 ตรวจสอบ</button>
+  <button class="tab" onclick="switchTab('daily',this)">📋 สรุปรายวัน</button>
+  <button class="tab" onclick="switchTab('monthly',this)">📊 รายงานรายเดือน</button>
+</div>
+
+<div class="content">
+
+  <!-- INSPECT PAGE -->
+  <div class="page active" id="page-inspect">
+    <div class="inspect-grid">
+
+      <!-- Equipment List -->
+      <div class="card">
+        <div class="card-head">อุปกรณ์ทั้งหมด</div>
+        <div class="eq-list" id="eqList"></div>
+      </div>
+
+      <!-- Checklist Panel -->
+      <div class="card">
+        <div class="check-panel-head">
+          <div>
+            <div class="check-panel-title" id="panelTitle">—</div>
+            <div class="check-panel-sub" id="panelCat">—</div>
+          </div>
+          <div class="check-counts">
+            <span style="color:var(--green)" id="countPass">✓ 0</span>
+            <span style="color:var(--red)" id="countFail">✗ 0</span>
+            <span style="color:var(--muted)" id="countTotal">/ 8</span>
+          </div>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+        <div class="check-list" id="checkList"></div>
+        <div class="check-footer">
+          <div class="status-row">
+            <span class="status-label">สรุปสถานะ:</span>
+            <button class="btn-status" id="btnNormal" onclick="setStatus('normal')">✓ ปกติ</button>
+            <button class="btn-status" id="btnAbnormal" onclick="setStatus('abnormal')">⚠ ผิดปกติ</button>
+          </div>
+          <textarea id="noteInput" rows="2" placeholder="หมายเหตุ / รายละเอียดปัญหา (ถ้ามี)" oninput="saveNote()"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAILY PAGE -->
+  <div class="page" id="page-daily">
+    <div class="section-title" id="dailyTitle">สรุปการตรวจสอบ</div>
+    <div class="summary-grid" id="dailySummary"></div>
+    <div class="card">
+      <div class="card-head">รายละเอียดอุปกรณ์</div>
+      <table class="data-table" id="dailyTable">
+        <thead><tr><th>อุปกรณ์</th><th>ประเภท</th><th>รายการผ่าน</th><th>สถานะ</th><th>หมายเหตุ</th></tr></thead>
+        <tbody id="dailyBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- MONTHLY PAGE -->
+  <div class="page" id="page-monthly">
+    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;flex-wrap:wrap">
+      <div class="section-title" style="margin:0">รายงานรายเดือน</div>
+      <input type="month" id="monthInput" style="background:#21262d;border:1px solid var(--border2);border-radius:6px;color:var(--text);padding:5px 10px;font-size:12px;font-family:inherit">
+    </div>
+    <div class="summary-grid" id="monthlySummary"></div>
+    <div id="monthlyList"></div>
+  </div>
+
+</div>
+
+<script>
+const EQUIPMENT = [
+  { id:"eq1", name:"ตู้ MDB หลัก", cat:"ระบบจ่ายไฟ" },
+  { id:"eq2", name:"ตู้ DB ชั้น 1", cat:"ระบบจ่ายไฟ" },
+  { id:"eq3", name:"ตู้ DB ชั้น 2", cat:"ระบบจ่ายไฟ" },
+  { id:"eq4", name:"เครื่องกำเนิดไฟฟ้า (Generator)", cat:"สำรองไฟ" },
+  { id:"eq5", name:"UPS System", cat:"สำรองไฟ" },
+  { id:"eq6", name:"หม้อแปลงไฟฟ้า", cat:"ระบบจ่ายไฟ" },
+  { id:"eq7", name:"ระบบ Air Compressor", cat:"ระบบลม" },
+  { id:"eq8", name:"ระบบ HVAC / แอร์", cat:"ระบบปรับอากาศ" },
+  { id:"eq9", name:"ระบบแสงสว่างฉุกเฉิน", cat:"ความปลอดภัย" },
+  { id:"eq10", name:"ระบบ Fire Alarm Panel", cat:"ความปลอดภัย" },
+];
+
+const CHECKS = [
+  "ตรวจสอบแรงดันไฟฟ้า (Voltage) อยู่ในช่วงปกติ",
+  "ตรวจสอบกระแสไฟฟ้า (Current) ไม่เกินพิกัด",
+  "ตรวจสอบอุณหภูมิอุปกรณ์ไม่สูงผิดปกติ",
+  "ตรวจสอบไฟ Indicator / สัญญาณแสดงสถานะ",
+  "ตรวจสอบเสียงผิดปกติ / การสั่นสะเทือน",
+  "ตรวจสอบการรั่วซึมของน้ำมัน / ของเหลว",
+  "ตรวจสอบสภาพสายไฟ / การต่อสาย",
+  "ตรวจสอบความสะอาดและฝุ่นละออง",
+];
+
+// State
+let records = JSON.parse(localStorage.getItem('eleccheck_records') || '{}');
+let activeEq = EQUIPMENT[0].id;
+let currentDate = '';
+let inspector = localStorage.getItem('eleccheck_inspector') || '';
+
+// Init date
+const today = new Date();
+const pad = n => String(n).padStart(2,'0');
+currentDate = `${today.getFullYear()}-${pad(today.getMonth()+1)}-${pad(today.getDate())}`;
+document.getElementById('dateInput').value = currentDate;
+document.getElementById('inspectorInput').value = inspector;
+
+document.getElementById('dateInput').addEventListener('change', e => { currentDate = e.target.value; renderAll(); });
+document.getElementById('inspectorInput').addEventListener('input', e => { inspector = e.target.value; localStorage.setItem('eleccheck_inspector', inspector); });
+document.getElementById('monthInput').value = `${today.getFullYear()}-${pad(today.getMonth()+1)}`;
+document.getElementById('monthInput').addEventListener('change', renderMonthly);
+
+function recKey(date, eqId) { return `${date}__${eqId}`; }
+function getRec(date, eqId) { return records[recKey(date,eqId)] || { checks:{}, status:null, note:'' }; }
+function saveRec(date, eqId, data) {
+  records[recKey(date,eqId)] = data;
+  localStorage.setItem('eleccheck_records', JSON.stringify(records));
+  showSaved();
+}
+
+function showSaved() {
+  const b = document.getElementById('saveBadge');
+  b.classList.add('show');
+  clearTimeout(b._t);
+  b._t = setTimeout(() => b.classList.remove('show'), 1500);
+}
+
+// Tab
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('page-'+name).classList.add('active');
+  if(name==='daily') renderDaily();
+  if(name==='monthly') renderMonthly();
+}
+
+// Equipment List
+function renderEqList() {
+  const el = document.getElementById('eqList');
+  el.innerHTML = EQUIPMENT.map(eq => {
+    const r = getRec(currentDate, eq.id);
+    const tag = r.status ? `<span class="status-tag tag-${r.status}">${r.status==='normal'?'ปกติ':'ผิดปกติ'}</span>` : '';
+    return `<div class="eq-item${eq.id===activeEq?' active':''}" onclick="selectEq('${eq.id}')">
+      <div class="eq-name">${eq.name}</div>
+      <div class="eq-meta"><span class="eq-cat">${eq.cat}</span>${tag}</div>
+    </div>`;
+  }).join('');
+}
+
+function selectEq(id) { activeEq = id; renderAll(); }
+
+// Checklist
+function renderChecklist() {
+  const eq = EQUIPMENT.find(e => e.id === activeEq);
+  const r = getRec(currentDate, activeEq);
+  document.getElementById('panelTitle').textContent = eq.name;
+  document.getElementById('panelCat').textContent = eq.cat;
+
+  const pass = Object.values(r.checks).filter(v=>v===true).length;
+  const fail = Object.values(r.checks).filter(v=>v===false).length;
+  const done = Object.keys(r.checks).length;
+  document.getElementById('countPass').textContent = `✓ ${pass}`;
+  document.getElementById('countFail').textContent = `✗ ${fail}`;
+  document.getElementById('countTotal').textContent = `/ ${CHECKS.length}`;
+  document.getElementById('progressFill').style.width = `${(done/CHECKS.length)*100}%`;
+
+  document.getElementById('checkList').innerHTML = CHECKS.map((item,i) => {
+    const val = r.checks[i];
+    return `<div class="check-row">
+      <span class="check-num">${pad(i+1)}</span>
+      <span class="check-text">${item}</span>
+      <div class="check-btns">
+        <button class="btn-check${val===true?' pass':''}" onclick="toggleCheck(${i},true)">ปกติ</button>
+        <button class="btn-check${val===false?' fail':''}" onclick="toggleCheck(${i},false)">ผิดปกติ</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  // Status buttons
+  document.getElementById('btnNormal').className = 'btn-status' + (r.status==='normal'?' normal':'');
+  document.getElementById('btnAbnormal').className = 'btn-status' + (r.status==='abnormal'?' abnormal':'');
+  document.getElementById('noteInput').value = r.note || '';
+}
+
+function toggleCheck(i, val) {
+  const r = getRec(currentDate, activeEq);
+  r.checks[i] = (r.checks[i] === val) ? undefined : val;
+  if(r.checks[i] === undefined) delete r.checks[i];
+  saveRec(currentDate, activeEq, r);
+  renderAll();
+}
+
+function setStatus(s) {
+  const r = getRec(currentDate, activeEq);
+  r.status = (r.status === s) ? null : s;
+  saveRec(currentDate, activeEq, r);
+  renderAll();
+}
+
+function saveNote() {
+  const r = getRec(currentDate, activeEq);
+  r.note = document.getElementById('noteInput').value;
+  saveRec(currentDate, activeEq, r);
+}
+
+// Topbar stats
+function renderStats() {
+  const inspected = EQUIPMENT.filter(eq => getRec(currentDate,eq.id).status).length;
+  const issues = EQUIPMENT.filter(eq => getRec(currentDate,eq.id).status==='abnormal').length;
+  document.getElementById('statInspected').textContent = `${inspected}/${EQUIPMENT.length}`;
+  document.getElementById('statIssues').textContent = issues;
+  document.getElementById('statIssues').style.color = issues>0 ? 'var(--red)' : 'var(--green)';
+}
+
+function renderAll() { renderEqList(); renderChecklist(); renderStats(); }
+
+// Daily
+function renderDaily() {
+  document.getElementById('dailyTitle').textContent = `สรุปการตรวจสอบ — ${currentDate}${inspector?' (ผู้ตรวจ: '+inspector+')':''}`;
+  const inspected = EQUIPMENT.filter(eq => getRec(currentDate,eq.id).status).length;
+  const normal = EQUIPMENT.filter(eq => getRec(currentDate,eq.id).status==='normal').length;
+  const abnormal = EQUIPMENT.filter(eq => getRec(currentDate,eq.id).status==='abnormal').length;
+  document.getElementById('dailySummary').innerHTML = [
+    {icon:'🔍',val:inspected,total:EQUIPMENT.length,label:'ตรวจสอบแล้ว',color:'var(--blue)'},
+    {icon:'✅',val:normal,total:EQUIPMENT.length,label:'สถานะปกติ',color:'var(--green)'},
+    {icon:'⚠️',val:abnormal,total:EQUIPMENT.length,label:'พบปัญหา',color:'var(--red)'},
+  ].map(c=>`<div class="sum-card"><div class="sum-icon">${c.icon}</div><div class="sum-val" style="color:${c.color}">${c.val}<span class="sum-total">/${c.total}</span></div><div class="sum-label">${c.label}</div></div>`).join('');
+
+  document.getElementById('dailyBody').innerHTML = EQUIPMENT.map(eq => {
+    const r = getRec(currentDate, eq.id);
+    const pass = Object.values(r.checks||{}).filter(Boolean).length;
+    const total = Object.keys(r.checks||{}).length;
+    const tag = r.status ? `<span class="status-tag tag-${r.status}">${r.status==='normal'?'✓ ปกติ':'⚠ ผิดปกติ'}</span>` : '<span style="color:var(--dim);font-size:11px">ยังไม่ตรวจ</span>';
+    return `<tr><td>${eq.name}</td><td style="color:var(--dim)">${eq.cat}</td><td>${total>0?pass+'/'+total:'-'}</td><td>${tag}</td><td style="color:var(--muted)">${r.note||'-'}</td></tr>`;
+  }).join('');
+}
+
+// Monthly
+function renderMonthly() {
+  const m = document.getElementById('monthInput').value;
+  if(!m) return;
+  const [yr,mo] = m.split('-');
+  const days = new Date(+yr,+mo,0).getDate();
+  const data = [];
+  for(let d=1;d<=days;d++){
+    const dateStr = `${yr}-${mo}-${pad(d)}`;
+    const day = { date:dateStr, inspected:0, normal:0, abnormal:0, issues:[] };
+    EQUIPMENT.forEach(eq=>{
+      const r = records[recKey(dateStr,eq.id)];
+      if(r?.status){ day.inspected++; if(r.status==='normal') day.normal++; if(r.status==='abnormal'){ day.abnormal++; day.issues.push({eq:eq.name,note:r.note}); } }
+    });
+    if(day.inspected>0) data.push(day);
+  }
+  const totalI = data.reduce((s,d)=>s+d.inspected,0);
+  const totalA = data.reduce((s,d)=>s+d.abnormal,0);
+  document.getElementById('monthlySummary').innerHTML = [
+    {icon:'📋',val:totalI,label:'รายการตรวจทั้งหมด',color:'var(--blue)'},
+    {icon:'⚠️',val:totalA,label:'พบปัญหาทั้งหมด',color:'var(--red)'},
+    {icon:'📅',val:data.length,label:'วันที่มีการตรวจ',color:'var(--yellow)'},
+  ].map(c=>`<div class="sum-card"><div class="sum-icon">${c.icon}</div><div class="sum-val" style="color:${c.color}">${c.val}</div><div class="sum-label">${c.label}</div></div>`).join('');
+
+  if(data.length===0){ document.getElementById('monthlyList').innerHTML='<div class="empty">ไม่มีข้อมูลในเดือนนี้</div>'; return; }
+  document.getElementById('monthlyList').innerHTML = data.map(day=>`
+    <div class="month-row">
+      <div class="month-row-head">
+        <span class="month-date">${day.date}</span>
+        <span style="font-size:12px;color:var(--muted)">ตรวจ ${day.inspected} รายการ</span>
+        <span style="font-size:12px;color:var(--green)">ปกติ ${day.normal}</span>
+        ${day.abnormal>0?`<span style="font-size:12px;color:var(--red);font-weight:600">⚠ ผิดปกติ ${day.abnormal}</span>`:''}
+      </div>
+      ${day.issues.map(i=>`<div class="month-issue">• ${i.eq}${i.note?': '+i.note:''}</div>`).join('')}
+    </div>`).join('');
+}
+
+// Boot
+renderAll();
+</script>
+</body>
+</html>
